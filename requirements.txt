@@ -1,0 +1,9 @@
+flask
+pytesseract
+pillow
+pdfplumber
+pypdfium2
+python-docx
+numpy
+faiss-cpu
+sentence-transformers

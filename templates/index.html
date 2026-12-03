@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Smart Document Scanner & Semantic Q&A</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #e2e8f0;
+        }
+        .glass {
+            background: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.55);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .highlight-match {
+            background-color: rgba(245, 158, 11, 0.25);
+            color: #fbbf24;
+            padding: 0 3px;
+            border-radius: 3px;
+            font-weight: 600;
+        }
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+
+    <!-- Navbar -->
+    <header class="glass sticky top-0 z-50 border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-file-waveform text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                        AI Doc Scanner <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">Pro</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">OCR • Vector Semantic Search • Entity Insights</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3 text-xs">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Engine Online
+                </span>
+                <button type="button" onclick="loadSampleDoc()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 transition">
+                    <i class="fa-solid fa-wand-magic-sparkles text-indigo-400"></i> Try Sample
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
+
+        <!-- Server Error Notification if any -->
+        {% if error %}
+        <div class="p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-sm flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400"></i>
+                <span>{{ error }}</span>
+            </div>
+            <a href="/" class="text-xs text-rose-400 hover:text-white underline">Dismiss</a>
+        </div>
+        {% endif %}
+
+        <!-- Upload & Input Hero Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Upload Box (Left Column: 7 cols) -->
+            <div class="lg:col-span-7 space-y-4">
+                <div class="glass rounded-2xl p-6 relative overflow-hidden border border-slate-800 shadow-xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-2">
+                            <i class="fa-solid fa-cloud-arrow-up text-indigo-400 text-lg"></i>
+                            <h2 class="font-semibold text-slate-100 text-base">Upload Document or Image</h2>
+                        </div>
+                        <span class="text-xs text-slate-400">Max size 32 MB</span>
+                    </div>
+
+                    <!-- Drop Zone -->
+                    <form id="upload-form" method="POST" action="/" enctype="multipart/form-data">
+                        <div id="drop-zone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-8 text-center transition cursor-pointer bg-slate-900/40 hover:bg-slate-900/70 group relative">
+                            <input type="file" id="file-input" name="file" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tiff,.docx,.txt" required>
+                            <div class="space-y-3 pointer-events-none">
+                                <div class="w-14 h-14 rounded-full bg-indigo-500/10 text-indigo-400 group-hover:scale-110 flex items-center justify-center mx-auto transition">
+                                    <i class="fa-solid fa-file-circle-plus text-2xl"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-slate-200">
+                                        <span class="text-indigo-400 group-hover:underline">Click to browse</span> or drag & drop document here
+                                    </p>
+                                    <p class="text-xs text-slate-400 mt-1">Supports PDF (Scanned & Digital), JPG, PNG, DOCX, TXT</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Selected File Info & Quick Process -->
+                        <div id="selected-file-bar" class="hidden mt-4 p-3 rounded-lg bg-slate-800/80 border border-slate-700 flex items-center justify-between">
+                            <div class="flex items-center space-x-3 overflow-hidden">
+                                <i class="fa-solid fa-file text-indigo-400 text-lg"></i>
+                                <div class="truncate">
+                                    <p id="selected-file-name" class="text-xs font-semibold text-slate-200 truncate"></p>
+                                    <p id="selected-file-size" class="text-[11px] text-slate-400"></p>
+                                </div>
+                            </div>
+                            <button type="button" id="btn-process-upload" onclick="uploadAndProcessFile()" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-bolt"></i> Process Now
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Loading Spinner -->
+                    <div id="loading-indicator" class="hidden mt-4 p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/40 flex items-center space-x-3">
+                        <i class="fa-solid fa-circle-notch fa-spin text-indigo-400 text-xl"></i>
+                        <div>
+                            <p class="text-xs font-semibold text-indigo-200">Processing document...</p>
+                            <p class="text-[11px] text-indigo-300/80">Executing OCR extraction, chunking, and FAISS vector indexing.</p>
+                        </div>
+                    </div>
+
+                    <!-- Error Alert -->
+                    <div id="error-alert" class="hidden mt-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between">
+                        <span id="error-message"></span>
+                        <button type="button" onclick="document.getElementById('error-alert').classList.add('hidden')" class="text-rose-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Features & Capabilities Overview (Right Column: 5 cols) -->
+            <div class="lg:col-span-5 flex flex-col justify-between space-y-4">
+                <div class="glass rounded-2xl p-6 border border-slate-800 h-full flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center space-x-2 text-indigo-400 mb-3">
+                            <i class="fa-solid fa-microchip"></i>
+                            <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Intelligent Pipeline</h3>
+                        </div>
+                        <ul class="space-y-3 text-xs text-slate-300">
+                            <li class="flex items-start space-x-2.5">
+                                <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                                <span><strong>Dual-Tier OCR:</strong> Digital text parsing with fallback to Tesseract OCR for scanned PDF pages & images.</span>
+                            </li>
+                            <li class="flex items-start space-x-2.5">
+                                <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                                <span><strong>FAISS Cosine Vector Search:</strong> 384-dimensional dense semantic embeddings using Sentence-Transformers (all-MiniLM-L6-v2).</span>
+                            </li>
+                            <li class="flex items-start space-x-2.5">
+                                <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                                <span><strong>Automated Entity Extraction:</strong> Extracts emails, phone numbers, dates, monetary totals, and summaries.</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-800/80 flex items-center justify-between">
+                        <span class="text-xs text-slate-400">Don't have a document ready?</span>
+                        <button type="button" onclick="loadSampleDoc()" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium inline-flex items-center gap-1">
+                            Load Demo Invoice <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Document Active Info Banner -->
+        <div id="doc-active-banner" class="{% if not text %}hidden{% endif %} glass rounded-xl p-4 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                    <i class="fa-solid fa-file-circle-check text-lg"></i>
+                </div>
+                <div>
+                    <h3 id="active-filename" class="text-sm font-bold text-white">{{ filename or "Processed Document" }}</h3>
+                    <div class="flex items-center space-x-2 text-xs text-slate-400 mt-0.5">
+                        <span id="active-doc-type" class="px-2 py-0.5 rounded bg-slate-800 text-indigo-300 font-medium text-[10px]">
+                            {% if insights %}{{ insights.document_type }}{% else %}Document{% endif %}
+                        </span>
+                        <span>•</span>
+                        <span id="active-word-count">{% if insights %}{{ insights.word_count }} words{% endif %}</span>
+                        <span>•</span>
+                        <span id="active-read-time">{% if insights %}~{{ insights.reading_time_mins }} min read{% endif %}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Export Buttons -->
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="copyExtractedText()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+                    <i class="fa-regular fa-copy"></i> Copy Text
+                </button>
+                <a id="btn-dl-txt" href="{% if doc_id %}/download/{{ doc_id }}/txt{% else %}#{% endif %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-download"></i> .TXT
+                </a>
+                <a id="btn-dl-json" href="{% if doc_id %}/download/{{ doc_id }}/json{% else %}#{% endif %}" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-xs text-indigo-200 border border-indigo-500/40 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-code"></i> .JSON Report
+                </a>
+            </div>
+        </div>
+
+        <!-- Main Tabs & Content Workspace -->
+        <div id="workspace-section" class="{% if not text %}hidden{% endif %} space-y-6">
+            
+            <!-- Navigation Tabs -->
+            <div class="flex border-b border-slate-800 space-x-1 sm:space-x-4">
+                <button type="button" onclick="switchTab('qa')" id="tab-btn-qa" class="px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-indigo-500 text-indigo-400 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-comments"></i> Ask & Search
+                </button>
+                <button type="button" onclick="switchTab('text')" id="tab-btn-text" class="px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-align-left"></i> Extracted Text
+                </button>
+                <button type="button" onclick="switchTab('insights')" id="tab-btn-insights" class="px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-chart-pie"></i> Key Entities & Insights
+                </button>
+                <button type="button" onclick="switchTab('chunks')" id="tab-btn-chunks" class="px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-cubes"></i> Vector Chunks
+                </button>
+            </div>
+
+            <!-- Tab 1: AI Semantic Search & Q&A -->
+            <div id="tab-content-qa" class="space-y-6">
+                <!-- Search Box -->
+                <div class="glass rounded-2xl p-6 border border-slate-800 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Semantic Query / Question</label>
+                        <span class="text-[11px] text-slate-400">Powered by FAISS Cosine Similarity</span>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <div class="relative flex-1">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </div>
+                            <input type="text" id="query-input" value="{{ query or '' }}" placeholder="e.g. What is the total amount due? When is the deadline? Who are the parties?" class="w-full pl-10 pr-4 py-3 bg-slate-900/80 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+                        </div>
+                        <button type="button" onclick="askQuestion()" id="btn-ask" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition shrink-0">
+                            <span>Ask AI</span>
+                            <i class="fa-solid fa-paper-plane text-xs"></i>
+                        </button>
+                    </div>
+
+                    <!-- Quick Prompt Suggestions -->
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <span class="text-xs text-slate-500">Suggested:</span>
+                        <button type="button" onclick="setQuery('What is the total amount or fee?')" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Total Amount</button>
+                        <button type="button" onclick="setQuery('What is the due date or deadline?')" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Due Date</button>
+                        <button type="button" onclick="setQuery('What are the key terms or services?')" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Key Services</button>
+                        <button type="button" onclick="setQuery('What contact email and phone are mentioned?')" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Contact Info</button>
+                    </div>
+                </div>
+
+                <!-- Search Results Container -->
+                <div id="results-container" class="space-y-4">
+                    <div id="qa-empty-state" class="{% if result %}hidden{% endif %} text-center py-12 glass rounded-2xl border border-slate-800/80">
+                        <i class="fa-solid fa-comments text-3xl text-slate-600 mb-3"></i>
+                        <p class="text-sm font-medium text-slate-400">Type any question above to find relevant passages in the document.</p>
+                        <p class="text-xs text-slate-500 mt-1">Semantic search will locate the exact matching text chunks with confidence scores.</p>
+                    </div>
+                    
+                    <div id="qa-results-list" class="{% if not result %}hidden{% endif %} space-y-4">
+                        {% if result %}
+                            {% for r in result %}
+                            <div class="glass-card rounded-xl p-5 border border-slate-800 space-y-2.5">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-[10px]">#{{ loop.index }}</span>
+                                    <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                                        {{ r.score }}% Match
+                                    </span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">{{ r.chunk }}</p>
+                            </div>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Extracted Text -->
+            <div id="tab-content-text" class="hidden space-y-4">
+                <div class="glass rounded-2xl p-6 border border-slate-800">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-slate-200">Raw Extracted Document Text</h3>
+                        <div class="flex items-center space-x-2">
+                            <span id="text-stats-badge" class="text-xs px-2 py-1 rounded bg-slate-800 text-slate-400">
+                                {% if insights %}{{ insights.char_count }} chars • {{ chunk_count }} chunks{% endif %}
+                            </span>
+                            <button type="button" onclick="copyExtractedText()" class="text-xs text-indigo-400 hover:text-indigo-300 font-medium">
+                                <i class="fa-regular fa-copy"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+                    <pre id="extracted-text-view" class="p-4 bg-slate-950/80 rounded-xl border border-slate-800/80 text-xs sm:text-sm text-slate-300 font-mono whitespace-pre-wrap leading-relaxed max-h-[500px] overflow-y-auto">{{ text or '' }}</pre>
+                </div>
+            </div>
+
+            <!-- Tab 3: Key Entities & Insights -->
+            <div id="tab-content-insights" class="hidden space-y-6">
+                <!-- Metric Cards -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="glass-card p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-400">Total Words</span>
+                        <p id="insight-words" class="text-xl font-bold text-indigo-400 mt-1">{% if insights %}{{ insights.word_count }}{% else %}-{% endif %}</p>
+                    </div>
+                    <div class="glass-card p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-400">Characters</span>
+                        <p id="insight-chars" class="text-xl font-bold text-violet-400 mt-1">{% if insights %}{{ insights.char_count }}{% else %}-{% endif %}</p>
+                    </div>
+                    <div class="glass-card p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-400">Estimated Reading</span>
+                        <p id="insight-time" class="text-xl font-bold text-sky-400 mt-1">{% if insights %}{{ insights.reading_time_mins }} min{% else %}-{% endif %}</p>
+                    </div>
+                    <div class="glass-card p-4 rounded-xl border border-slate-800">
+                        <span class="text-xs text-slate-400">Vector Chunks</span>
+                        <p id="insight-chunks" class="text-xl font-bold text-emerald-400 mt-1">{{ chunk_count or '-' }}</p>
+                    </div>
+                </div>
+
+                <!-- Extractive Summary -->
+                <div class="glass rounded-2xl p-6 border border-slate-800">
+                    <h3 class="text-sm font-semibold text-slate-200 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-indigo-400"></i> Key Document Highlights
+                    </h3>
+                    <div id="insight-summary-list" class="space-y-2 text-xs text-slate-300">
+                        {% if insights and insights.summary %}
+                            {% for s in insights.summary %}
+                            <div class="flex items-start gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-slate-800">
+                                <i class="fa-solid fa-angle-right text-indigo-400 mt-0.5"></i>
+                                <span>{{ s }}</span>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-slate-500 italic">No summary generated.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Structured Entities -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="glass rounded-2xl p-6 border border-slate-800 space-y-4">
+                        <div>
+                            <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <i class="fa-solid fa-envelope text-indigo-400"></i> Detected Emails
+                            </h4>
+                            <div id="entities-emails" class="flex flex-wrap gap-1.5">
+                                {% if insights and insights.emails %}
+                                    {% for e in insights.emails %}
+                                    <span class="px-2.5 py-1 text-xs rounded-lg border font-mono bg-indigo-500/10 text-indigo-300 border-indigo-500/30">{{ e }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">None detected</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-800">
+                            <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <i class="fa-solid fa-phone text-indigo-400"></i> Phone Numbers
+                            </h4>
+                            <div id="entities-phones" class="flex flex-wrap gap-1.5">
+                                {% if insights and insights.phones %}
+                                    {% for p in insights.phones %}
+                                    <span class="px-2.5 py-1 text-xs rounded-lg border font-mono bg-cyan-500/10 text-cyan-300 border-cyan-500/30">{{ p }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">None detected</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="glass rounded-2xl p-6 border border-slate-800 space-y-4">
+                        <div>
+                            <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sack-dollar text-emerald-400"></i> Monetary & Currency Figures
+                            </h4>
+                            <div id="entities-amounts" class="flex flex-wrap gap-1.5">
+                                {% if insights and insights.amounts %}
+                                    {% for a in insights.amounts %}
+                                    <span class="px-2.5 py-1 text-xs rounded-lg border font-mono bg-emerald-500/10 text-emerald-300 border-emerald-500/30">{{ a }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">None detected</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-800">
+                            <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <i class="fa-regular fa-calendar-days text-amber-400"></i> Dates Mentioned
+                            </h4>
+                            <div id="entities-dates" class="flex flex-wrap gap-1.5">
+                                {% if insights and insights.dates %}
+                                    {% for d in insights.dates %}
+                                    <span class="px-2.5 py-1 text-xs rounded-lg border font-mono bg-amber-500/10 text-amber-300 border-amber-500/30">{{ d }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="text-xs text-slate-500 italic">None detected</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 4: Vector Chunks -->
+            <div id="tab-content-chunks" class="hidden space-y-4">
+                <div class="glass rounded-2xl p-6 border border-slate-800">
+                    <h3 class="text-sm font-semibold text-slate-200 mb-2">Chunk Embeddings Overview</h3>
+                    <p class="text-xs text-slate-400 mb-4">The text is chunked with 30-word semantic overlap to preserve context across boundaries and embedded into 384 dimensions.</p>
+                    <div id="chunks-preview-list" class="space-y-3 max-h-[500px] overflow-y-auto"></div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="glass border-t border-slate-800 mt-12 py-4 text-center text-xs text-slate-500">
+        AI Smart Document Scanner • Multi-Tier OCR + FAISS Vector Semantic Search Engine
+    </footer>
+
+    <!-- Client-Side JavaScript Logic -->
+    <script>
+        let currentDocId = {% if doc_id %}"{{ doc_id }}"{% else %}null{% endif %};
+        let currentDocumentData = null;
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const selectedFileBar = document.getElementById('selected-file-bar');
+        const selectedFileName = document.getElementById('selected-file-name');
+        const selectedFileSize = document.getElementById('selected-file-size');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const errorAlert = document.getElementById('error-alert');
+        const errorMessage = document.getElementById('error-message');
+
+        fileInput.addEventListener('change', handleFileSelected);
+        
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-indigo-500', 'bg-slate-900/80');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-indigo-500', 'bg-slate-900/80');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                handleFileSelected();
+            }
+        });
+
+        function handleFileSelected() {
+            if (fileInput.files && fileInput.files[0]) {
+                const file = fileInput.files[0];
+                selectedFileName.textContent = file.name;
+                selectedFileSize.textContent = formatBytes(file.size);
+                selectedFileBar.classList.remove('hidden');
+            }
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorAlert.classList.remove('hidden');
+        }
+
+        function clearError() {
+            errorAlert.classList.add('hidden');
+        }
+
+        async function uploadAndProcessFile() {
+            clearError();
+            if (!fileInput.files || !fileInput.files[0]) {
+                showError("Please select a file first.");
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const formData = new FormData();
+            formData.append("file", file);
+
+            loadingIndicator.classList.remove('hidden');
+            const processBtn = document.getElementById('btn-process-upload');
+            processBtn.disabled = true;
+
+            try {
+                const res = await fetch("/api/upload", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || "Failed to process document");
+                }
+
+                populateDocumentView(data);
+            } catch (err) {
+                showError(err.message || "An error occurred during processing.");
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                processBtn.disabled = false;
+            }
+        }
+
+        async function loadSampleDoc() {
+            clearError();
+            loadingIndicator.classList.remove('hidden');
+
+            try {
+                const res = await fetch("/api/sample", { method: "POST" });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || "Failed to load sample document");
+                }
+                populateDocumentView(data);
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                loadingIndicator.classList.add('hidden');
+            }
+        }
+
+        function populateDocumentView(data) {
+            currentDocId = data.doc_id;
+            currentDocumentData = data;
+
+            document.getElementById('doc-active-banner').classList.remove('hidden');
+            document.getElementById('workspace-section').classList.remove('hidden');
+
+            document.getElementById('active-filename').textContent = data.filename;
+            document.getElementById('active-doc-type').textContent = data.insights.document_type || "General";
+            document.getElementById('active-word-count').textContent = `${data.insights.word_count} words`;
+            document.getElementById('active-read-time').textContent = `~${data.insights.reading_time_mins} min read`;
+
+            document.getElementById('btn-dl-txt').href = `/download/${data.doc_id}/txt`;
+            document.getElementById('btn-dl-json').href = `/download/${data.doc_id}/json`;
+
+            document.getElementById('extracted-text-view').textContent = data.text;
+            document.getElementById('text-stats-badge').textContent = `${data.insights.char_count} chars • ${data.chunk_count} chunks`;
+
+            document.getElementById('insight-words').textContent = data.insights.word_count.toLocaleString();
+            document.getElementById('insight-chars').textContent = data.insights.char_count.toLocaleString();
+            document.getElementById('insight-time').textContent = `${data.insights.reading_time_mins} min`;
+            document.getElementById('insight-chunks').textContent = data.chunk_count;
+
+            const summaryList = document.getElementById('insight-summary-list');
+            summaryList.innerHTML = '';
+            if (data.insights.summary && data.insights.summary.length > 0) {
+                data.insights.summary.forEach(item => {
+                    const li = document.createElement('div');
+                    li.className = 'flex items-start gap-2 p-2.5 rounded-lg bg-slate-900/60 border border-slate-800';
+                    li.innerHTML = `<i class="fa-solid fa-angle-right text-indigo-400 mt-0.5"></i> <span>${item}</span>`;
+                    summaryList.appendChild(li);
+                });
+            } else {
+                summaryList.innerHTML = '<p class="text-slate-500 italic">No summary generated.</p>';
+            }
+
+            renderEntityBadges('entities-emails', data.insights.emails, 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30');
+            renderEntityBadges('entities-phones', data.insights.phones, 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30');
+            renderEntityBadges('entities-amounts', data.insights.amounts, 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30');
+            renderEntityBadges('entities-dates', data.insights.dates, 'bg-amber-500/10 text-amber-300 border-amber-500/30');
+
+            const chunksList = document.getElementById('chunks-preview-list');
+            chunksList.innerHTML = '';
+            if (data.chunks) {
+                data.chunks.forEach((chunk, i) => {
+                    const chunkCard = document.createElement('div');
+                    chunkCard.className = 'p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 space-y-1';
+                    chunkCard.innerHTML = `
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                            <span>Chunk #${i + 1}</span>
+                            <span>${chunk.split(' ').length} words</span>
+                        </div>
+                        <p class="leading-relaxed">${chunk}</p>
+                    `;
+                    chunksList.appendChild(chunkCard);
+                });
+            }
+
+            switchTab('qa');
+            document.getElementById('qa-empty-state').classList.remove('hidden');
+            document.getElementById('qa-results-list').classList.add('hidden');
+            document.getElementById('query-input').value = '';
+
+            document.getElementById('doc-active-banner').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function renderEntityBadges(containerId, list, badgeClass) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            if (list && list.length > 0) {
+                list.forEach(item => {
+                    const span = document.createElement('span');
+                    span.className = `px-2.5 py-1 text-xs rounded-lg border font-mono ${badgeClass}`;
+                    span.textContent = item;
+                    container.appendChild(span);
+                });
+            } else {
+                container.innerHTML = '<span class="text-xs text-slate-500 italic">None detected</span>';
+            }
+        }
+
+        async function askQuestion() {
+            clearError();
+            if (!currentDocId) {
+                showError("Please upload or process a document first.");
+                return;
+            }
+
+            const queryInput = document.getElementById('query-input');
+            const query = queryInput.value.trim();
+            if (!query) {
+                showError("Please enter a question or search query.");
+                return;
+            }
+
+            const btnAsk = document.getElementById('btn-ask');
+            btnAsk.disabled = true;
+            btnAsk.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Searching...`;
+
+            try {
+                const res = await fetch("/api/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ doc_id: currentDocId, query: query, top_k: 4 })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || "Search failed");
+                }
+
+                renderSearchResults(data.query, data.results);
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                btnAsk.disabled = false;
+                btnAsk.innerHTML = `<span>Ask AI</span> <i class="fa-solid fa-paper-plane text-xs"></i>`;
+            }
+        }
+
+        function setQuery(text) {
+            document.getElementById('query-input').value = text;
+            if (currentDocId) {
+                askQuestion();
+            }
+        }
+
+        document.getElementById('query-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                askQuestion();
+            }
+        });
+
+        function renderSearchResults(query, results) {
+            const emptyState = document.getElementById('qa-empty-state');
+            const resultsList = document.getElementById('qa-results-list');
+
+            emptyState.classList.add('hidden');
+            resultsList.classList.remove('hidden');
+            resultsList.innerHTML = '';
+
+            if (!results || results.length === 0) {
+                resultsList.innerHTML = `
+                    <div class="p-6 text-center glass rounded-2xl border border-slate-800">
+                        <p class="text-xs text-slate-400">No matching chunks found for this query.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const terms = query.toLowerCase().split(/\s+/).filter(t => t.length > 2);
+
+            results.forEach((r, idx) => {
+                let highlightedText = r.text;
+                terms.forEach(term => {
+                    const regex = new RegExp(`(${term})`, 'gi');
+                    highlightedText = highlightedText.replace(regex, `<span class="highlight-match">$1</span>`);
+                });
+
+                let badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
+                if (r.confidence < 60) {
+                    badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/30";
+                }
+
+                const card = document.createElement('div');
+                card.className = "glass-card rounded-xl p-5 border border-slate-800 space-y-2.5 transition hover:border-slate-700";
+                card.innerHTML = `
+                    <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-5 h-5 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-[10px]">#${idx + 1}</span>
+                            <span class="text-slate-400">Chunk #${r.chunk_id + 1}</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${badgeColor}">
+                                ${r.confidence}% Match
+                            </span>
+                            <button type="button" onclick="copySnippet(this, ${JSON.stringify(r.text)})" class="text-slate-400 hover:text-white text-xs px-2 py-0.5 rounded hover:bg-slate-800 transition" title="Copy snippet">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">${highlightedText}</p>
+                `;
+                resultsList.appendChild(card);
+            });
+        }
+
+        function copySnippet(btn, text) {
+            navigator.clipboard.writeText(text);
+            const orig = btn.innerHTML;
+            btn.innerHTML = `<i class="fa-solid fa-check text-emerald-400"></i>`;
+            setTimeout(() => { btn.innerHTML = orig; }, 1500);
+        }
+
+        function copyExtractedText() {
+            const text = document.getElementById('extracted-text-view').textContent;
+            if (text) {
+                navigator.clipboard.writeText(text);
+                alert("Extracted text copied to clipboard!");
+            }
+        }
+
+        function switchTab(tab) {
+            const tabs = ['qa', 'text', 'insights', 'chunks'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-btn-${t}`);
+                const content = document.getElementById(`tab-content-${t}`);
+                if (t === tab) {
+                    btn.classList.remove('border-transparent', 'text-slate-400');
+                    btn.classList.add('border-indigo-500', 'text-indigo-400');
+                    content.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('border-indigo-500', 'text-indigo-400');
+                    btn.classList.add('border-transparent', 'text-slate-400');
+                    content.classList.add('hidden');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
